@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.16.1 — 24 Dec 2026 · security fix
+- Excel import and export now use SheetJS 0.20.3 from the SheetJS CDN, with an integrity check. The old 0.18.5 copy could be made to misbehave by a crafted .xlsx file (CVE-2023-30533, CVE-2024-22363); fixed versions are not published on npm
+
 ## 2.16.0 — 22 Oct 2026 · ERP gaps closed (from the SAP comparison)
 - Sales: quotations (validity, WhatsApp, print, one tap to an order); standing orders made two days ahead with skip and pause; price lists by customer group; credit limits with management override; credit notes for returns (Tally Credit Note, less sales returns in the P&L); birthdays and anniversaries with greetings; WhatsApp broadcasts by customer group
 - Buying: supplier bill against the GRN and PO rates, accepted or held; rate contracts used first on POs and flagged on GRNs; returnable crates and trays out with customers, outlets and suppliers; lot tracing from GRN to batches to customers (recall list) and back
