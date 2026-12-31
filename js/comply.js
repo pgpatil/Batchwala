@@ -78,14 +78,19 @@ export function staleCustomers() { const m = +privacyCfg().retainMonths; if (!m)
 const PERSONAL = ["orders", "quotes", "standing", "complaints", "creturns"];
 // Erasing keeps the bills (the law asks for them) but takes the person off them: name, flat, phone and notes go; amounts and items stay.
 export async function eraseCustomer(key) {
-  let n = 0;
-  for (const kind of PERSONAL) for (const r of ev.all(kind)) { if (M.ckey({ customer: r.customer || "", flat: r.flat || "" }) !== key) continue;
+  let n = 0; const [name, flat] = key.split("|"); const nf = flat ? `${name} · ${flat.toLowerCase()}` : name; const low = v => String(v || "").trim().toLowerCase();
+  const orderIds = new Set(ev.all("orders").filter(o => M.ckey(o) === key).map(o => o.id));
+  // Complaints are typed by hand: matched by their order, or by the name when they have none. Their text stays as the food-safety record.
+  const mine = (kind, r) => M.ckey({ customer: r.customer || "", flat: r.flat || "" }) === key || (kind === "complaints" && (orderIds.has(r.orderId) || (!r.orderId && [name, nf].includes(low(r.customer)))));
+  for (const kind of PERSONAL) for (const r of ev.all(kind)) { if (!mine(kind, r)) continue;
     const x = { ...clean(r), customer: "Erased customer", flat: "", phone: "", erasedAt: today() }; if ("notes" in x) x.notes = ""; if ("address" in x) x.address = ""; if (kind === "standing") x.paused = true;
     await ev.put(kind, x); n++; }
   // Payments and credit carry the customer's key (their name and flat); crates lent out carry their name.
-  const nk = M.ckey({ customer: "Erased customer", flat: "" }); const name = key.split("|")[0];
-  for (const p of ev.all("payments")) if (p.customerKey === key) { await ev.put("payments", { ...clean(p), customerKey: nk }); n++; }
-  for (const l of ev.all("lends")) if (String(l.party || "").trim().toLowerCase() === name) { await ev.put("lends", { ...clean(l), party: "Erased customer" }); n++; }
+  const nk = M.ckey({ customer: "Erased customer", flat: "" });
+  for (const p of ev.all("payments")) if (p.customerKey === key || orderIds.has(p.orderId)) { await ev.put("payments", { ...clean(p), customerKey: nk, ...("customer" in p ? { customer: "Erased customer" } : {}), ...("flat" in p ? { flat: "" } : {}) }); n++; }
+  for (const l of ev.all("lends")) if ([name, nf].includes(low(l.party))) { await ev.put("lends", { ...clean(l), party: "Erased customer", note: "" }); n++;
+    for (const mv of ev.all("moves").filter(x => x.ref === l.id)) await ev.put("moves", { ...clean(mv), note: (mv.note || "").replace(l.party, "Erased customer") }); }
+  for (const rc of ev.all("recalls")) if ((rc.people || []).some(p => orderIds.has(p.orderId))) { await ev.put("recalls", { ...clean(rc), people: rc.people.map(p => orderIds.has(p.orderId) ? { ...p, customer: "Erased customer", phone: "" } : p) }); n++; }
   if (ev.get("custs", key)) await ev.del("custs", key);
   await ev.put("erasures", { id: uid("er"), date: today(), records: n, by: me() }); sync.soon(); return n;
 }
