@@ -42,6 +42,7 @@ It is a Progressive Web App: it opens from a link, installs to the home screen, 
 | Buying controls | Supplier bill checked against GRN and PO, rate contracts, returnable packaging, lot tracing from GRN to batch to customer and back |
 | Planning ahead | Next 7 days with run-out dates, keep-ready forecast per weekday from sales, actual yield and labour per run |
 | Quality & upkeep | Goods-receipt inspection, daily food-safety logs, complaints with root cause and action, licence expiry, equipment services and breakdowns |
+| Compliance (2.17) | GST 2.0 rate check for the menu; dine-in billed as restaurant service at 5% without ITC (SAC 996331) on invoices, HSN summary and Tally; delivery apps (Swiggy, Zomato, ONDC, others) with commission, fees and net per channel; customer consent, privacy notice, retention, erasing and a breach log (DPDP); recalls from lot tracing; licences with no expiry; nutrition tables with %RDA on labels |
 | Approvals & audit | Limits for discounts, refunds, write-offs and POs with PIN approval; an audit trail of every change |
 | Editing locks | A saved record being edited is locked for others until saved or closed (lapses after 8 quiet minutes; admin can take over); saves check for changes made meanwhile |
 | Menu | Prices, categories, short names for WhatsApp reading, par levels, recipes with cost and margin |

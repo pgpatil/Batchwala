@@ -275,6 +275,7 @@ function drawItem(st) {
   <label class="f">Food type <small class="mut">(for labels)</small></label><div class="chips">${[["veg", "🟢 Veg"], ["egg", "🟡 Contains egg"], ["nonveg", "🔴 Non-veg"]].map(([k, l]) => `<button class="chip" data-idiet="${k}" aria-pressed="${(x.diet || "veg") === k}">${l}</button>`).join("")}</div>
   <label class="f">Allergens <small class="mut">(from the BOM, plus any you tick)</small></label><div class="chips">${M.ALLERGENS.map(a => { const fromBom = M.allergensOf({ recipe: x.recipe }).includes(a); return `<button class="chip" data-ialg="${esc(a)}" aria-pressed="${fromBom || (x.allergens || []).includes(a)}" ${fromBom ? "disabled title=\"From the BOM\"" : ""}>${esc(a)}</button>`; }).join("")}</div>
   <div class="two"><div><label class="f" for="iMay">May contain <small class="mut">(traces)</small></label><input class="in" id="iMay" value="${esc(x.mayContain || "")}" placeholder="e.g. nuts, sesame"></div><div><label class="f" for="iNet">Net quantity <small class="mut">(per pack)</small></label><input class="in" id="iNet" value="${esc(x.netQty || "")}" placeholder="e.g. 250 g, 6 pcs"></div></div>
+  ${H.nutriFields ? H.nutriFields(x) : ""}
   <label class="f">BOM · per piece <small class="mut">(raw, packing and semi-finished materials)</small></label>
   ${recipeRows(st)}${versionsBlock(x)}
   ${ings.length ? `<div class="kv" style="margin-top:10px"><div><span>Cost per piece</span><b id="rcCost">${rs2(rc.cost)}</b></div><div><span>Margin at ${rs(x.price)}</span><b id="rcMargin">${x.price ? Math.round((1 - rc.cost / x.price) * 100) + "%" : "–"}</b></div></div>
@@ -283,7 +284,7 @@ function drawItem(st) {
   ${!st.isNew ? `<button class="btn btn-ghost" data-labels="item:${esc(x.id)}">${ICON.print}Print labels</button>` : ""}
   ${!st.isNew && R.isAdmin() ? `<button class="btn btn-danger" data-inv="deleteItem">Remove from menu</button>` : ""}`);
 }
-function syncItem() { const x = ui.sheet.x; if ($("#iHsn")) x.hsn = $("#iHsn").value.trim(); if ($("#iMay")) { x.mayContain = $("#iMay").value.trim(); x.netQty = $("#iNet").value.trim(); } x.name = $("#iName").value.trim(); if (R.can("prices")) x.price = num($("#iPrice").value); x.category = $("#iCat").value.trim(); x.aliases = $("#iAlias").value.trim(); x.par = num($("#iPar").value); x.shelfLife = $("#iLife").value.trim() === "" ? null : Math.max(1, Math.round(num($("#iLife").value))); if ($("#iTax")) x.taxPct = $("#iTax").value.trim() === "" ? null : num($("#iTax").value); }
+function syncItem() { const x = ui.sheet.x; if ($("#iHsn")) x.hsn = $("#iHsn").value.trim(); if ($("#iMay")) { x.mayContain = $("#iMay").value.trim(); x.netQty = $("#iNet").value.trim(); } if (H.nutriSync) H.nutriSync(x); x.name = $("#iName").value.trim(); if (R.can("prices")) x.price = num($("#iPrice").value); x.category = $("#iCat").value.trim(); x.aliases = $("#iAlias").value.trim(); x.par = num($("#iPar").value); x.shelfLife = $("#iLife").value.trim() === "" ? null : Math.max(1, Math.round(num($("#iLife").value))); if ($("#iTax")) x.taxPct = $("#iTax").value.trim() === "" ? null : num($("#iTax").value); }
 
 // Undoing keeps the batch in the register, marked undone; it leaves the bake board and its stock moves are reversed.
 // A move can be reversed once, by hand, only when it isn't part of a document (batch, GRN, transfer, work order) that has its own undo.

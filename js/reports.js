@@ -104,11 +104,11 @@ function tax(a, b) {
 }
 
 /* HSN-wise summary of sales (for GSTR-1's HSN table): quantity, taxable value and tax per HSN and rate */
-function hsnRows(a, b) {
+export function hsnRows(a, b) {
   const by = {}; const menu = M.menu(); const c = M.config(); const t = M.taxCfg();
   const add = (hsn, desc, uqc, q, r, taxable) => { const k = `${hsn}|${r}`; const x = by[k] = by[k] || { hsn, desc, uqc, q: 0, r, taxable: 0 }; x.q += q; x.taxable += taxable; };
   M.orders(false).filter(o => o.date >= a && o.date <= b).forEach(o => { const f = 1 - M.discF(o);
-    o.items.forEach(i => { const m = (i.menuId && menu.find(x => x.id === i.menuId)) || M.menuByName(i.item) || {}; const r = +i.taxPct || 0; const g = i.qty * i.rate * f; add(m.hsn || c.hsn || "—", m.hsn ? (m.category || i.item) : "Goods", "NOS", i.qty, r, o.taxIncl ? g / (1 + r / 100) : g); });
+    o.items.forEach(i => { const m = (i.menuId && menu.find(x => x.id === i.menuId)) || M.menuByName(i.item) || {}; const r = +i.taxPct || 0; const g = i.qty * i.rate * f; if (o.rest === true) { add(M.restCfg().sac, "Restaurant service", "OTH", i.qty, r, o.taxIncl ? g / (1 + r / 100) : g); return; } add(m.hsn || c.hsn || "—", m.hsn ? (m.category || i.item) : "Goods", "NOS", i.qty, r, o.taxIncl ? g / (1 + r / 100) : g); });
     (o.charges || []).forEach(ch => { const r = +ch.taxPct || 0; add(c.sac || "—", "Charges (" + ch.name + ")", "OTH", 1, r, o.taxIncl ? ch.amount / (1 + r / 100) : ch.amount); }); });
   return Object.values(by).sort((x, y) => String(x.hsn).localeCompare(String(y.hsn)) || x.r - y.r).map(x => ({ ...x, tax: x.taxable * x.r / 100, split: t.split }));
 }
@@ -170,7 +170,7 @@ const valRows = b => [["Location", "Material", "Type", "Qty", "Unit", "Cost per 
 
 /* day book in Tally's shape: vouchers with ledger entries, a Day Book listing, and Tally XML for masters and vouchers */
 // Ledger names are set once to match the company in Tally; parties become Sundry Debtors / Sundry Creditors.
-export const TALLY = { company: "", sales: "Sales", purchase: "Purchase", outTax: "Output GST", inTax: "Input GST", cash: "Cash", bank: "Bank", roundOff: "Round Off", walkin: "Counter Sales", charges: "Delivery & Packing Charges" };
+export const TALLY = { company: "", sales: "Sales", purchase: "Purchase", outTax: "Output GST", inTax: "Input GST", cash: "Cash", bank: "Bank", roundOff: "Round Off", walkin: "Counter Sales", charges: "Delivery & Packing Charges", rest: "Restaurant Service Sales" };
 const tcfg = () => ({ ...TALLY, ...(M.config().tally || {}) });
 // A party named like one of the account ledgers ("Cash", "Sales") gets a suffix so it can't post into that ledger.
 const partyName = (n, tag) => { const c = tcfg(); const x = String(n || "").trim(); return Object.entries(c).some(([k, v]) => k !== "company" && String(v).toLowerCase() === x.toLowerCase()) ? `${x} (${tag})` : x; };
@@ -186,7 +186,7 @@ export function vouchers(a, b) {
   M.orders(false).filter(o => o.date >= a && o.date <= b).forEach(o => { const x = M.taxOf(o); const total = M.total(o); const gross = M.sub(o) - M.disc(o) + M.charges(o); const taxable = r2(o.taxIncl ? gross - x.tax : gross);
     // Delivery and packing charges go to their own income ledger, before tax.
     const chT = r2((o.charges || []).reduce((s, ch) => s + (o.taxIncl ? ch.amount / (1 + (+ch.taxPct || 0) / 100) : ch.amount), 0));
-    const party = custLedger(o); const ent = [{ ledger: party, amt: total }, { ledger: c.sales, amt: -r2(taxable - chT) }, ...(chT ? [{ ledger: c.charges, amt: -chT }] : []), ...taxEntries(x.by, c.outTax, -1)];
+    const party = custLedger(o); const ent = [{ ledger: party, amt: total }, { ledger: o.rest === true ? c.rest : c.sales, amt: -r2(taxable - chT) }, ...(chT ? [{ ledger: c.charges, amt: -chT }] : []), ...taxEntries(x.by, c.outTax, -1)];
     const diff = r2(ent.reduce((s, e) => s + e.amt, 0)); if (diff) ent.push({ ledger: c.roundOff, amt: -diff });
     out.push({ date: o.date, type: "Sales", no: o.no, party, narration: `${M.chanLabel(o)} · ${o.items.map(i => i.item + " × " + i.qty).join(", ")}`, entries: ent }); });
   // A payment whose order was deleted still belongs to its customer (kept on the payment); otherwise it goes to an unallocated ledger to sort out.
@@ -245,7 +245,7 @@ function book(a, b) {
       return `<tr>${td(esc(tdate(v.date)), 0, v.date)}${td(`<b>${esc(v.party)}</b><small class="mut" style="display:block">${v.entries.map(e => `${esc(e.ledger)} ${e.amt > 0 ? "Dr" : "Cr"} ${rs2(Math.abs(e.amt))}`).join(" · ")}</small>`)}${td(esc(v.type))}${td(esc(v.no))}${td(x > 0 ? rs2(x) : "", 1, x > 0 ? x : 0)}${td(x < 0 ? rs2(-x) : "", 1, x < 0 ? -x : 0)}</tr>`; })),
       `Laid out like Tally’s Day Book, with each voucher’s ledger entries under the party.${unbalanced ? ` <b class="due">${unbalanced} voucher(s) don’t balance.</b>` : " Every voucher balances (debits = credits)."}`)
     + card("Ledger names in Tally", `<div style="padding:0 14px 12px"><p class="hint" style="margin-top:0">Match these to the ledgers in your Tally company. Customers and suppliers are used by name (customers with their flat).</p>
-      <div class="two">${[["company", "Company name (as in Tally)"], ["sales", "Sales ledger"], ["purchase", "Purchase ledger"], ["outTax", "Output tax prefix"], ["inTax", "Input tax prefix"], ["cash", "Cash ledger"], ["bank", "Bank ledger"], ["roundOff", "Round off ledger"], ["charges", "Delivery & packing charges ledger"], ["walkin", "Walk-in / counter party"]].map(([k, l]) => `<div><label class="f" for="tl_${k}">${l}</label><input class="in" id="tl_${k}" data-tally="${k}" value="${esc(c[k])}" ${R.isAdmin() ? "" : "disabled"}></div>`).join("")}</div>
+      <div class="two">${[["company", "Company name (as in Tally)"], ["sales", "Sales ledger"], ["rest", "Restaurant service ledger"], ["purchase", "Purchase ledger"], ["outTax", "Output tax prefix"], ["inTax", "Input tax prefix"], ["cash", "Cash ledger"], ["bank", "Bank ledger"], ["roundOff", "Round off ledger"], ["charges", "Delivery & packing charges ledger"], ["walkin", "Walk-in / counter party"]].map(([k, l]) => `<div><label class="f" for="tl_${k}">${l}</label><input class="in" id="tl_${k}" data-tally="${k}" value="${esc(c[k])}" ${R.isAdmin() ? "" : "disabled"}></div>`).join("")}</div>
       ${R.isAdmin() ? `<button class="btn btn-ghost" data-tallysave>Save ledger names</button>` : ""}</div>`)
     + `<div class="boardfoot">${R.can("export") ? `<div class="btnrow3"><button class="btn btn-primary" data-tallyxml="masters">Tally XML · ledgers</button><button class="btn btn-primary" data-tallyxml="vouchers">Tally XML · vouchers</button><button class="btn btn-ghost" data-daybook>Day Book (Excel)</button></div>` : `<p class="hint">Downloading needs the export permission.</p>`}
       <p class="hint">In Tally: import the ledgers first, then the vouchers (Gateway of Tally → Import → Masters, then Transactions; choose the XML file). Ledgers that already exist are left as they are. Sales and purchases come in as accounting vouchers with tax on their own ledgers, not item invoices.</p></div>`;

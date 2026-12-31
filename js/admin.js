@@ -31,12 +31,16 @@ V.more = () => {
     ["@complaints", "help", "Complaints", "Customer complaints, root cause and action", !H.onBar("complaints") && H.canOpen("complaints")],
     ["@equip", "oven", "Equipment", "Ovens, mixers, fridges: services and breakdowns", !H.onBar("equip") && H.canOpen("equip")],
     ["@lic", "inbox", "Licences & certificates", "FSSAI and other licences, with expiry reminders", !H.onBar("lic") && H.canOpen("lic")],
+    ["@recalls", "help", "Recalls", "Products called back, who was told, what was done", !H.onBar("recalls") && H.canOpen("recalls")],
     ["@rtn", "batch", "Returnables", "Crates and trays out with customers and outlets", !H.onBar("rtn") && H.canOpen("rtn")],
     ["@audit", "help", "Audit trail", "Every change: who, when, which device, what changed", !H.onBar("audit") && H.canOpen("audit")],
     ["priceLists", "menu", "Price lists", "Wholesale, café or staff prices for customer groups", R.isAdmin() || R.can("prices")],
     ["reports", "chart", "Sales & profit", "Sales by day and channel, best sellers, margins", R.can("reports")],
     ["users", "people", "Users & roles", `${R.members().length} people`, R.isAdmin()],
     ["settings", "gear", "Business settings", "Logo, name, colour, UPI ID, occasions", R.isAdmin()],
+    ["gstCheck", "chart", "GST & restaurant service", "Menu rates against GST from 22 Sep 2025; dine-in at 5%", R.isAdmin() || R.can("menu.edit")],
+    ["deliveryApps", "truck", "Delivery apps", "Swiggy, Zomato, ONDC… with commission and fees", R.isAdmin()],
+    ["privacy", "people", "Customer data & privacy", "Privacy notice, how long to keep data, erasing, breaches", R.isAdmin()],
     ["syncSettings", "cloud", "Cloud sync (Google Drive)", st.state === "off" ? "Off · this phone only" : st.state === "ok" ? "On · up to date" : st.state === "error" ? "Needs attention" : "On", true],
     ["backup", "backup", "Backup & restore", "Save a backup file or load one", R.isAdmin()],
     ["export", "dl", "Export to Excel", "Orders, payments, batches, stock and menu", R.can("export")],
@@ -47,7 +51,7 @@ V.more = () => {
   return `<div class="band"><div class="top">${logoHtml(c)}<div class="biz"><div class="name">${esc(c.business)}</div><div class="sub">${esc(me ? me.name + " · " + R.ROLES[me.role].label : "")}</div></div></div>${toran()}</div>
   ${H.switchers ? `<div class="moresw">${H.switchers()}</div>` : ""}${H.backupBanner && H.backupBanner() ? `<div class="boardfoot" style="padding-bottom:0">${H.backupBanner()}</div>` : ""}
   <div class="menu-list" style="margin-top:14px">${items.map(([a, ic, t, s]) => `<button class="mi" ${a[0] === "@" ? `data-go="${a.slice(1)}"` : `data-act="${a}"`}><span class="ic">${ICON[ic]}</span><span class="grow">${t}<small>${esc(s)}</small></span><span class="chev">${ICON.chev}</span></button>`).join("")}</div>
-  <p class="hint" style="padding:4px 18px">${APP_NAME} 2.16.1${R.mode() !== "classic" ? " · " + esc(M.MODES[R.mode()]) + " mode" : ""} · ${st.state === "off" ? "data saved on this phone only" : "synced through Google Drive"}${st.last ? " · last sync " + new Date(st.last).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : ""}</p>`;
+  <p class="hint" style="padding:4px 18px">${APP_NAME} 2.17${R.mode() !== "classic" ? " · " + esc(M.MODES[R.mode()]) + " mode" : ""} · ${st.state === "off" ? "data saved on this phone only" : "synced through Google Drive"}${st.last ? " · last sync " + new Date(st.last).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : ""}</p>`;
 };
 
 /* ---------- first run ---------- */

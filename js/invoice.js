@@ -27,12 +27,12 @@ export function words(n) { n = Math.round(n); if (!n) return "Zero"; const parts
 function lines(o) { const f = 1 - M.discF(o); const menu = M.menu(); const t = M.taxCfg();
   return o.items.map(i => { const m = (i.menuId && menu.find(x => x.id === i.menuId)) || M.menuByName(i.item) || {}; const r = +i.taxPct || 0; const gross = i.qty * i.rate * f;
     const taxable = o.taxIncl ? gross / (1 + r / 100) : gross; const tax = taxable * r / 100;
-    return { ...i, hsn: m.hsn || M.config().hsn || "", rate: r, taxable, tax, half: t.split ? tax / 2 : 0, amount: taxable + tax, price: i.rate }; })
+    return { ...i, hsn: o.rest === true ? M.restCfg().sac : m.hsn || M.config().hsn || "", rate: r, taxable, tax, half: t.split ? tax / 2 : 0, amount: taxable + tax, price: i.rate }; })
     // Delivery and packing charges are lines of their own, taxed at their own rate.
     .concat((o.charges || []).map(c => { const r = +c.taxPct || 0; const taxable = o.taxIncl ? c.amount / (1 + r / 100) : c.amount; const tax = taxable * r / 100;
       return { item: c.name, qty: 1, hsn: M.config().sac || "", rate: r, taxable, tax, half: t.split ? tax / 2 : 0, amount: taxable + tax, price: c.amount }; })); }
 
-function invoiceHtml(o) {
+export function invoiceHtml(o) {
   const c = M.config(); const t = M.taxCfg(); const L = lines(o); const taxable = L.reduce((s, l) => s + l.taxable, 0), tax = L.reduce((s, l) => s + l.tax, 0); const total = M.total(o);
   const ro = Math.round((total - taxable - tax) * 100) / 100; const paid = M.received(o); const gst = !!t.gstin && t.on;
   return `<div class="inv"><div class="inv-head"><div><h2>${esc(c.business)}</h2>${c.address ? `<div>${esc(c.address).replace(/\n/g, "<br>")}</div>` : ""}${c.phone ? `<div>Phone ${esc(c.phone)}</div>` : ""}${gst ? `<div>${esc(t.name)}IN <b>${esc(t.gstin)}</b>${c.state ? ` · State ${esc(c.state)}` : ""}</div>` : ""}</div>
@@ -42,6 +42,7 @@ function invoiceHtml(o) {
     <tbody>${L.map((l, i) => `<tr><td>${i + 1}</td><td>${esc(l.item)}</td>${gst ? `<td>${esc(l.hsn)}</td>` : ""}<td class="num">${l.qty}</td><td class="num">${rs2(l.price)}</td><td class="num">${rs2(l.taxable)}</td>${gst ? (t.split ? `<td class="num">${rs2(l.half)}<small> @${l.rate / 2}%</small></td><td class="num">${rs2(l.half)}<small> @${l.rate / 2}%</small></td>` : `<td class="num">${rs2(l.tax)}<small> @${l.rate}%</small></td>`) : ""}<td class="num">${rs2(l.amount)}</td></tr>`).join("")}</tbody></table>
     <div class="inv-tot"><div><span>Taxable value${M.disc(o) ? ` (after ${esc(M.offerText(o).replace(/^\w/, ch => ch.toLowerCase()))} ${rs2(M.disc(o))})` : ""}</span><b>${rs2(taxable)}</b></div>${gst ? (t.split ? `<div><span>CGST</span><b>${rs2(tax / 2)}</b></div><div><span>SGST</span><b>${rs2(tax / 2)}</b></div>` : `<div><span>${esc(t.name)}</span><b>${rs2(tax)}</b></div>`) : ""}${Math.abs(ro) >= 0.01 ? `<div><span>Round off</span><b>${ro > 0 ? "+" : "−"}${rs2(Math.abs(ro))}</b></div>` : ""}
       <div class="grand"><span>Total</span><b>${rs2(total)}</b></div><div class="inv-words">Rupees ${words(total)} only</div>${paid ? `<div><span>Paid</span><b>${rs2(paid)}</b></div>${total - paid > 0.5 ? `<div><span>Balance due</span><b>${rs2(total - paid)}</b></div>` : ""}` : ""}</div>
+    ${o.rest === true && gst ? `<div class="inv-words">Restaurant service (SAC ${esc(M.restCfg().sac)}) · ${esc(t.name)} at ${+M.restCfg().rate}% without input tax credit</div>` : ""}
     <div class="inv-foot">${c.upi && total - paid > 0.5 ? `Pay by UPI: ${esc(c.upi)} · ` : ""}Thank you!${gst ? " This is a computer-generated invoice." : ""}</div></div>`;
 }
 // Narrow receipt for 58 / 80 mm counter printers.

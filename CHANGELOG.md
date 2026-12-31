@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.17.0 — 31 Dec 2026 · rules that changed
+- **GST & restaurant service** (More): checks menu rates against GST from 22 Sep 2025 (bakers’ wares, namkeen, chocolate, ice cream 5%; khakhra, pizza bread, chapati, roti, plain bread nil), warns on an 18% default and sets the ticked items, filling blank HSNs. Bill lines keep their rate, so old bills don’t change
+- **Restaurant service**: dine-in (or every counter) bill at 5% without input tax credit under SAC 996331; the invoice shows the SAC and note, the HSN summary a restaurant-service row, and the Tally day book a separate sales ledger. Each order remembers whether it was billed this way
+- **Delivery apps** (More): any number of apps with commission %, fixed fee and GST on fees; shown at the counter as order types, with an optional extra fee per order. Sales & profit shows orders, sales, app fees, net and net % per channel, with takeaway and dine-in apart
+- **Customer data & privacy** (DPDP Act and 2025 Rules): consent for wishes and offers recorded with date and person; a privacy notice to send on WhatsApp; wishes and broadcasts skip those who said no, with an “only those who agreed” filter; a retention period with erasing of inactive customers; erasing a customer keeps amounts but removes their name, flat, phone and notes; a breach log with the 72-hour report deadline
+- **Recalls**: started from a GRN or batch trace with every customer listed, a WhatsApp message and a tick once told; class, quantity recovered, FoSCoS date and action; open recalls show as a count under Quality & upkeep
+- **Licences**: a “Doesn’t expire” option for FSSAI licences issued from 1 Apr 2026
+- **Nutrition labels**: nutrition per 100 g and serve size on a menu item; labels print the table with % of the daily value per serve, with sugars, saturated fat and sodium in bold, larger type (labelling amendment in force 1 Jul 2026)
+
 ## 2.16.1 — 24 Dec 2026 · security fix
 - Excel import and export now use SheetJS 0.20.3 from the SheetJS CDN, with an integrity check. The old 0.18.5 copy could be made to misbehave by a crafted .xlsx file (CVE-2023-30533, CVE-2024-22363); fixed versions are not published on npm
 

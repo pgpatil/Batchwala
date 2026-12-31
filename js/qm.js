@@ -141,7 +141,9 @@ function licSheet(id) {
   openSheet({ kind: "licEdit", id: id || "" }, `<div class="sh-head"><h2 class="h">${id ? esc(l.name) : "Licence or certificate"}</h2><button class="x" data-close aria-label="Close">×</button></div>
   <label class="f" for="lcName">What</label><input class="in" id="lcName" list="lcNames" value="${esc(l.name)}" placeholder="e.g. FSSAI licence"><datalist id="lcNames">${["FSSAI licence", "GST registration", "Trade licence", "Fire NOC", "Shop & establishment", "Staff medical certificate", "Pest control contract", "Water test report"].map(x => `<option value="${x}">`).join("")}</datalist>
   <label class="f" for="lcHolder">Whose <small class="mut">(blank = your business; or a supplier or staff name)</small></label><input class="in" id="lcHolder" list="lcHolders" value="${esc(l.holder || "")}"><datalist id="lcHolders">${[...sups, ...R.members().map(m => m.name)].map(x => `<option value="${esc(x)}">`).join("")}</datalist>
-  <div class="two"><div><label class="f" for="lcNo">Number</label><input class="in" id="lcNo" value="${esc(l.number || "")}"></div><div><label class="f" for="lcExp">Expires</label><input class="in" id="lcExp" type="date" value="${esc(l.expiry || "")}"></div></div>
+  <div class="two"><div><label class="f" for="lcNo">Number</label><input class="in" id="lcNo" value="${esc(l.number || "")}"></div><div><label class="f" for="lcExp">Expires</label><input class="in" id="lcExp" type="date" value="${esc(l.expiry || "")}" ${l.perpetual ? "disabled" : ""}></div></div>
+  <label class="f" style="display:flex;align-items:center;gap:10px"><input type="checkbox" id="lcPerp" ${l.perpetual ? "checked" : ""}> Doesn’t expire</label>
+  <p class="hint">FSSAI licences and registrations issued from 1 Apr 2026 have no expiry date (FSS Licensing and Registration Amendment 2026). Older ones keep their date until they’re renewed. You can still keep annual filings and audits here with their own due date.</p>
   <label class="f" for="lcRem">Remind how many days before</label><input class="in" id="lcRem" inputmode="numeric" value="${l.remind || 30}">
   <button class="btn btn-primary" data-licsave>Save</button>${id ? `<button class="btn btn-danger" data-licdel="${esc(id)}">Remove</button>` : ""}`);
 }
@@ -204,7 +206,7 @@ H.click.push(async T => {
   if (T.closest("[data-licnew]")) { licSheet(""); return true; }
   const lc = T.closest("[data-lic]"); if (lc) { if (R.isAdmin() || R.role() === "management") licSheet(lc.dataset.lic); return true; }
   if (T.closest("[data-licsave]")) { const g = id => document.getElementById(id).value.trim(); if (!g("lcName")) { toast("What is it?"); return true; } const id = ui.sheet.id || uid("lc");
-    await ev.put("licences", { id, name: g("lcName"), holder: g("lcHolder"), number: g("lcNo"), expiry: g("lcExp"), remind: Math.max(1, Math.round(num(g("lcRem")) || 30)) }); sync.soon(); closeSheet(); toast("Saved"); H.render(); return true; }
+    const perp = !!(document.getElementById("lcPerp") || {}).checked; await ev.put("licences", { id, name: g("lcName"), holder: g("lcHolder"), number: g("lcNo"), expiry: perp ? "" : g("lcExp"), perpetual: perp, remind: Math.max(1, Math.round(num(g("lcRem")) || 30)) }); sync.soon(); closeSheet(); toast("Saved"); H.render(); return true; }
   const ld = T.closest("[data-licdel]"); if (ld) { if (await yesNo(`<p class="cq">Remove this?</p>`, "Remove", "btn-danger-solid")) { await ev.del("licences", ld.dataset.licdel); sync.soon(); closeSheet(); H.render(); } return true; }
   if (T.closest("[data-eqnew]")) { eqSheet(""); return true; }
   const eq = T.closest("[data-eq]"); if (eq) { eqDetail(eq.dataset.eq); return true; }
@@ -220,3 +222,4 @@ H.click.push(async T => {
   return false;
 });
 H.change.push(T => { if (S.view !== "qlog" || !T.dataset.qlv || ui.sheet) return false; const v = T.value.trim(); if (v === "" || !/^-?\d+(\.\d+)?$/.test(v)) { if (v !== "") toast("Enter the temperature as a number"); return true; } saveLog(T.dataset.qlv, +v); return true; });
+H.change.push(T => { if (T.id !== "lcPerp") return false; const e = document.getElementById("lcExp"); if (e) { e.disabled = T.checked; if (T.checked) e.value = ""; } return true; });

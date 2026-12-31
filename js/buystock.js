@@ -133,7 +133,9 @@ function traceSheet(kind, id) {
   const cr = custRows(custList); const n = new Set(custList.map(x => x.o.id)).size;
   openSheet({ kind: "trace", redraw: () => traceSheet(kind, id) }, `<div class="sh-head"><h2 class="h">${esc(title)}</h2><button class="x" data-close aria-label="Close">×</button></div>${body}
   ${kind !== "order" ? `<label class="f" style="margin-top:12px">Orders that may have had it · ${n}</label>${cr ? `<div class="card tablecard" style="margin:0"><table class="reg"><thead><tr><th>Date</th><th>Order</th><th>Customer</th><th>Phone</th><th>Items</th></tr></thead><tbody>${cr}</tbody></table></div>
-    ${R.can("phone") ? `<button class="btn btn-ghost" data-tracecopy>Copy the customer list (recall)</button>` : ""}` : `<p class="hint">None.</p>`}<p class="hint">Orders aren’t scanned, so this lists everyone who got the item at that location between its baking day and the end of its shelf life.</p>` : ""}`);
+    ${R.can("phone") ? `<button class="btn btn-ghost" data-tracecopy>Copy the customer list</button>` : ""}${H.startRecall && (R.isAdmin() || R.role() === "management") ? `<button class="btn btn-danger" data-tracerecall>Start a recall</button>` : ""}` : `<p class="hint">None.</p>`}<p class="hint">Orders aren’t scanned, so this lists everyone who got the item at that location between its baking day and the end of its shelf life.</p>` : ""}`);
+  // A recall started from here lists each customer order once, with the items it had.
+  S.traceRecall = { what: title.replace(/^Trace /, ""), ref: { kind, id }, people: [...new Map(custList.map(x => [x.o.id, x])).values()].map(({ o }) => ({ key: o.id, orderId: o.id, orderNo: String(o.no), date: o.date, customer: o.customer || M.CHANNELS[o.channel] || "", phone: o.phone || "", items: [...new Set(custList.filter(y => y.o.id === o.id).map(y => y.item))] })) };
   S.traceCopy = [...new Map(custList.map(x => [x.o.id, x.o])).values()].map(o => `${o.customer}${o.flat ? " " + o.flat : ""}${o.phone ? " " + o.phone : ""} · order ${o.no} · ${o.date}`).join("\n");
 }
 // The trace buttons on a batch and an order.
@@ -154,6 +156,7 @@ H.click.push(async T => {
   const rb = T.closest("[data-rtnback]"); if (rb) { const [party, ingId] = rb.dataset.rtnback.split("|"); const h = holdings().find(x => x.party === party && x.ingId === ingId); rtnSheet("back", { party, ingId, qty: h ? h.qty : "" }); return true; }
   if (T.closest("[data-rtnsave]")) { await saveRtn(ui.sheet); return true; }
   const tr = T.closest("[data-trace]"); if (tr) { const [k, id] = tr.dataset.trace.split(":"); traceSheet(k, id); return true; }
+  if (T.closest("[data-tracerecall]")) { const r = S.traceRecall; if (r && H.startRecall) { r.what = r.what + (r.people.length ? ` (${[...new Set(r.people.flatMap(p => p.items))].join(", ")})` : ""); H.startRecall(r); } return true; }
   if (T.closest("[data-tracecopy]")) { toast(await copyText(S.traceCopy || "") ? "Customer list copied" : "Couldn’t copy here"); return true; }
   return false;
 });

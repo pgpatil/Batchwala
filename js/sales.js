@@ -50,12 +50,22 @@ function custDetails(key) {
   ${priceLists().length ? `<label class="f" for="ceGroup">Price list</label><select class="in" id="ceGroup"><option value="">Menu prices</option>${priceLists().map(p => `<option value="${esc(p.id)}" ${m.group === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}
   ${R.can("money") ? `<label class="f" for="ceLimit">Credit limit ₹ <small class="mut">(blank = no limit · new orders past it need the admin or management)</small></label><input class="in" id="ceLimit" inputmode="numeric" value="${m.creditLimit || ""}" placeholder="No limit">` : ""}
   <label class="f" for="ceNotes">Notes</label><input class="in" id="ceNotes" value="${esc(m.notes || c.notes || "")}" placeholder="e.g. no nuts, prefers morning delivery">
+  ${(() => { const k = m.consent || {}; return `<label class="f">They agreed to <small class="mut">(ask first · their orders need no consent)</small></label>
+    <label class="f" style="display:flex;align-items:center;gap:10px;margin-top:4px"><input type="checkbox" id="ceGreet" ${k.greet && !k.withdrawnAt ? "checked" : ""}> Birthday and anniversary wishes</label>
+    <label class="f" style="display:flex;align-items:center;gap:10px;margin-top:4px"><input type="checkbox" id="ceOffers" ${k.offers && !k.withdrawnAt ? "checked" : ""}> Offers and news on WhatsApp</label>
+    <label class="f" style="display:flex;align-items:center;gap:10px;margin-top:4px"><input type="checkbox" id="ceWithdrawn" ${k.withdrawnAt ? "checked" : ""}> Asked us to stop all messages</label>
+    <p class="hint">${k.at ? `Recorded ${esc(dLong(k.at))}${k.by ? " by " + esc((ev.get("members", k.by) || {}).name || "") : ""}${k.withdrawnAt ? ` · withdrawn ${esc(dLong(k.withdrawnAt))}` : ""}. ` : "Nothing recorded yet. "}Saving a birthday is for sending wishes, so tick that once they agree.</p>`; })()}
   <button class="btn btn-primary" data-cesave="${esc(key)}">Save</button>`);
 }
 async function saveCust(key) {
   const c = M.customers().find(x => x.key === key); if (!c) return; const m = master(key); const g = id => document.getElementById(id);
   const rec = { ...(m ? clean(m) : { id: key }), customer: c.customer, flat: c.flat || "", phone: (m && m.phone) || c.phone || "", birthday: g("ceBday").value, anniversary: g("ceAnni").value, notes: g("ceNotes").value.trim(),
     ...(g("ceGroup") ? { group: g("ceGroup").value } : {}), ...(g("ceLimit") ? { creditLimit: Math.max(0, Math.round(num(g("ceLimit").value))) } : {}) };
+  // Consent (DPDP): stamped with the date and who recorded it whenever it changes.
+  const old = (m && m.consent) || {}; const wd = g("ceWithdrawn").checked; const nx = { greet: !wd && g("ceGreet").checked, offers: !wd && g("ceOffers").checked };
+  if (wd !== !!old.withdrawnAt || nx.greet !== !!(old.greet && !old.withdrawnAt) || nx.offers !== !!(old.offers && !old.withdrawnAt))
+    rec.consent = { ...nx, at: today(), by: (R.me() || {}).id || "", ...(wd ? { withdrawnAt: old.withdrawnAt || today() } : {}) };
+  if ((rec.birthday || rec.anniversary) && !(rec.consent || old).greet && !await yesNo(`<p class="cq">Save the dates without consent for wishes?</p><div class="cdetail">They won’t get wishes until it’s ticked. Keep personal dates only for customers who agreed.</div>`, "Save anyway")) return;
   await ev.put("custs", rec); sync.soon(); toast("Saved"); H.custSheet ? H.custSheet(key) : closeSheet();
 }
 // Over the credit limit: owed so far (less credit held) plus this order. The admin and management can let it through.
@@ -199,7 +209,7 @@ const md = d => (d || "").slice(5);   // MM-DD
 // Birthdays and anniversaries in the next `days` days, soonest first (across the year end).
 export function celebrations(days = 7) {
   const t = today(); const ahead = Array.from({ length: days }, (_, i) => addDays(t, i)); const out = [];
-  ev.all("custs").forEach(c => [["birthday", "🎂 Birthday"], ["anniversary", "💐 Anniversary"]].forEach(([k, l]) => { if (!c[k]) return; const i = ahead.findIndex(d => md(d) === md(c[k])); if (i >= 0) out.push({ c, kind: l, date: ahead[i], in: i }); }));
+  ev.all("custs").filter(c => M.mayContact(c.id, "greet") !== false).forEach(c => [["birthday", "🎂 Birthday"], ["anniversary", "💐 Anniversary"]].forEach(([k, l]) => { if (!c[k]) return; const i = ahead.findIndex(d => md(d) === md(c[k])); if (i >= 0) out.push({ c, kind: l, date: ahead[i], in: i }); }));
   return out.sort((a, b) => a.in - b.in);
 }
 const fill = (tpl, c) => tpl.replace(/\{name\}/g, (c.customer || "").split(" ")[0]).replace(/\{business\}/g, M.config().business || "").replace(/\{upi\}/g, M.config().upi || "");
@@ -212,19 +222,21 @@ function celebSheet() {
   ${R.isAdmin() ? `<label class="f" for="greetTpl">Greeting <small class="mut">({name}, {occasion}, {business})</small></label><textarea class="in" id="greetTpl" rows="3">${esc(tpl)}</textarea><button class="btn btn-ghost" data-greetsave>Save greeting</button>` : ""}`);
 }
 const SEGMENTS = [["all", "Everyone with a phone"], ["recent", "Ordered in the last 30 days"], ["lapsed", "No order for 60+ days"], ["month", "Birthday this month"], ["owing", "Owes money"]];
-function segment(k, group) {
-  const t = today(); return M.customers().filter(c => c.phone).filter(c => { const m = master(c.key) || {};
+function segment(k, group, agreedOnly) {
+  const t = today(); return M.customers().filter(c => c.phone).filter(c => { const m = master(c.key) || {}; const ok = M.mayContact(c.key, "offers");
+    if (ok === false || (agreedOnly && ok !== true)) return false;
     if (group && m.group !== group) return false;
     if (k === "recent") return c.last && c.last >= addDays(t, -30); if (k === "lapsed") return !c.last || c.last < addDays(t, -60);
     if (k === "month") return m.birthday && m.birthday.slice(5, 7) === t.slice(5, 7); if (k === "owing") return c.balance > 0; return true; }); }
 function broadcastSheet() {
   const st = ui.sheet && ui.sheet.kind === "bcast" ? ui.sheet : { kind: "bcast", seg: "recent", group: "", text: M.config().bcastText || "Hi {name}! 🧁 Fresh this weekend at {business}: …\nOrder on this number. Thank you!", sent: {} };
-  st.redraw = broadcastSheet; const list = segment(st.seg, st.group);
+  st.redraw = broadcastSheet; const list = segment(st.seg, st.group, st.agreed); const unknown = list.filter(c => M.mayContact(c.key, "offers") === null).length;
   openSheet(st, `<div class="sh-head"><h2 class="h">WhatsApp broadcast</h2><button class="x" data-close aria-label="Close">×</button></div>
   <label class="f">Send to</label><div class="chips">${SEGMENTS.map(([k, l]) => `<button class="chip" data-bseg="${k}" aria-pressed="${st.seg === k}">${l}</button>`).join("")}</div>
   ${priceLists().length ? `<select class="in" id="bGroup" style="margin-top:8px"><option value="">Any price list</option>${priceLists().map(p => `<option value="${esc(p.id)}" ${st.group === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}
   <label class="f" for="bText">Message <small class="mut">({name}, {business}, {upi})</small></label><textarea class="in" id="bText" rows="4">${esc(st.text)}</textarea>
-  <p class="hint">${list.length} customer${list.length === 1 ? "" : "s"}. WhatsApp doesn’t allow sending to many people at once from the web, so tap each Send (it opens WhatsApp with the message ready), or copy the numbers into a WhatsApp Broadcast list.</p>
+  <div class="chips" style="margin-top:8px"><button class="chip" data-bagreed aria-pressed="${!!st.agreed}">Only those who agreed to offers</button></div>
+  <p class="hint">${list.length} customer${list.length === 1 ? "" : "s"}${unknown ? ` · ${unknown} with no consent recorded` : ""}. Customers who said no or asked to stop are left out. WhatsApp doesn’t allow sending to many people at once from the web, so tap each Send (it opens WhatsApp with the message ready), or copy the numbers into a WhatsApp Broadcast list.</p>
   <div class="btnrow"><button class="btn btn-ghost" data-bcopy>Copy ${list.length} numbers</button></div>
   <div class="kv">${list.map(c => `<div style="align-items:center"><span><b>${esc(c.customer)}</b> <small class="mut">${esc(c.flat || "")} · ${esc(c.phone)}</small></span><a class="btn ${st.sent[c.key] ? "btn-ghost" : "btn-wa"}" data-bsend="${esc(c.key)}" style="margin:0;height:38px" href="${esc(waHref(c.phone, fill(st.text, c)))}" target="_blank" rel="noopener">${st.sent[c.key] ? "Sent ✓" : "Send"}</a></div>`).join("") || `<div class="mut">Nobody in this group has a phone saved.</div>`}</div>`);
 }
@@ -266,7 +278,8 @@ H.click.push(async T => {
   if (T.closest("[data-greetsave]")) { const { _at, _by, ...c } = ev.get("config", "app") || { id: "app" }; await ev.put("config", { ...c, id: "app", greetText: document.getElementById("greetTpl").value.trim() }); sync.soon(); toast("Greeting saved"); return true; }
   if (st && st.kind === "bcast") { st.text = (document.getElementById("bText") || {}).value || st.text; const g = document.getElementById("bGroup"); if (g) st.group = g.value;
     const bs = T.closest("[data-bseg]"); if (bs) { st.seg = bs.dataset.bseg; broadcastSheet(); return true; }
-    if (T.closest("[data-bcopy]")) { const ok = await copyText(segment(st.seg, st.group).map(c => c.phone).join(", ")); toast(ok ? "Numbers copied" : "Couldn’t copy here"); return true; }
+    if (T.closest("[data-bagreed]")) { st.agreed = !st.agreed; broadcastSheet(); return true; }
+    if (T.closest("[data-bcopy]")) { const ok = await copyText(segment(st.seg, st.group, st.agreed).map(c => c.phone).join(", ")); toast(ok ? "Numbers copied" : "Couldn’t copy here"); return true; }
     const sn = T.closest("[data-bsend]"); if (sn) { st.sent[sn.dataset.bsend] = true; setTimeout(() => { if (ui.sheet === st) broadcastSheet(); }, 300); return false; } }
   return false;
 });

@@ -573,6 +573,7 @@ table.reg td:not(.items){white-space:nowrap}
 .lbl .lb-mark{flex:none;width:13px;height:13px;border:1.5px solid;display:grid;place-items:center}.lbl .lb-mark i{width:7px;height:7px;border-radius:50%}
 .lbl .lb-row{display:flex;flex-wrap:wrap;gap:2px 10px}.lbl .lb-alg{font-size:10.5px}.lbl .lb-may{font-style:italic}
 .lbl .lb-biz{font-size:9px;color:#333;margin-top:auto}
+.lbl .lb-nut{border-collapse:collapse;width:100%;font-size:.92em}.lbl .lb-nut th,.lbl .lb-nut td{border:1px solid #666;padding:0 3px;text-align:right}.lbl .lb-nut th:first-child,.lbl .lb-nut td:first-child{text-align:left}.lbl .lb-nut tr.hi td{font-weight:800;font-size:1.15em}
 .lblprev{max-width:380px;margin-bottom:12px}
 .lblsheet{display:grid;gap:3mm}.lblsheet.c2{grid-template-columns:repeat(2,1fr)}.lblsheet.c2 .lbl{min-height:52mm}
 .lblsheet.c3{grid-template-columns:repeat(3,1fr)}.lblsheet.c3 .lbl{min-height:34mm;font-size:8.5px}.lblsheet.c3 .lbl .lb-name{font-size:11px}.lblsheet.c3 .lbl .lb-biz{font-size:7.5px}

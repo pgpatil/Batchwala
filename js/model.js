@@ -18,7 +18,15 @@ export const chanLabel = o => o.channel === "walkin" && SERVICE[o.service] ? SER
 export const STATUSES = ["received", "confirmed", "baking", "ready", "out", "delivered"];
 export const STATUS_LABEL = { received: "Received", confirmed: "Confirmed", baking: "In a bake", ready: "Ready", out: "Out for delivery", delivered: "Delivered", cancelled: "Cancelled" };
 export const DEFAULT_CONFIG = { id: "app", business: "My Bakery", tagline: "Home bakery", logo: "", accent: "#F7B718", upi: "", payee: "", activeTag: "", tags: [], festive: false, businessId: "b1", outletId: "home", folderName: "Batchwala data", clientId: "" };
-export const config = memo(() => ({ ...DEFAULT_CONFIG, ...(ev.get("config", "app") || {}) }));
+// Delivery apps (Swiggy, Zomato, ONDC sellers' apps, Ownly…) are set in Business settings with what they charge; their names join CHANNELS.
+export const DEFAULT_APPS = [{ id: "swiggy", name: "Swiggy", commission: "", fee: "", gst: 18 }, { id: "zomato", name: "Zomato", commission: "", fee: "", gst: 18 }];
+export const config = memo(() => { const c = { ...DEFAULT_CONFIG, ...(ev.get("config", "app") || {}) }; (c.apps || DEFAULT_APPS).forEach(a => { if (a && a.id && !PREORDER.includes(a.id) && a.id !== "walkin") CHANNELS[a.id] = a.name || a.id; }); return c; });
+export const apps = () => (config().apps || DEFAULT_APPS).filter(a => a && a.id);
+export const appOf = o => apps().find(a => a.id === o.channel) || null;
+// What the app keeps from an order: commission % on the value before tax, a fixed fee per order, any extra fee typed on the order
+// (distance, ads), and GST on those fees. An estimate from the rates set; the app's own payout statement is the final word.
+export function appFees(o) { const a = appOf(o); if (!a || o.status === "cancelled") return 0; const base = total(o) - taxOf(o).tax;
+  return Math.round((base * (+a.commission || 0) / 100 + (+a.fee || 0) + (+o.appFee || 0)) * (1 + (+a.gst || 0) / 100)); }
 
 /* ---------- orders and payments ---------- */
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -51,9 +59,14 @@ export const total = o => o.status === "cancelled" ? 0 : Math.round(sub(o) - dis
 // Business setting; each order line keeps the rate it was sold at (taxPct), and the order keeps whether prices included tax (taxIncl),
 // so changing the setting never changes old bills. Lines without taxPct are untaxed.
 export const taxCfg = () => ({ on: false, name: "GST", incl: false, split: true, rate: 5, gstin: "", ...(config().tax || {}) });
+// Restaurant service (GST from 22 Sep 2025): a standalone restaurant charges 5% on food served, with no input tax credit, under SAC 996331.
+// When it's on, dine-in bills (or every counter bill, if set) are billed as restaurant service; the order remembers it (o.rest).
+export const restCfg = () => ({ on: false, scope: "dinein", rate: 5, sac: "996331", ...((config().tax || {}).rest || {}) });
+export const restFor = o => { const r = restCfg(); return !!(taxCfg().on && r.on && o.channel === "walkin" && (o.service === "dinein" || (r.scope === "all" && o.service === "takeaway"))); };
 export function taxRateFor(line) { const t = taxCfg(); if (!t.on) return 0; const m = (line.menuId && menu().find(x => x.id === line.menuId)) || menuByName(line.item); return m && m.taxPct != null && m.taxPct !== "" ? +m.taxPct : +t.rate || 0; }
 // Stamps current rates on lines that have none; used when saving and to preview totals before saving.
-export function withTax(o) { const t = taxCfg(); return { ...o, items: (o.items || []).map(i => i.taxPct != null ? i : { ...i, taxPct: taxRateFor(i) }), taxIncl: o.taxIncl ?? (t.on && t.incl) }; }
+export function withTax(o) { const t = taxCfg(); const rest = o.rest != null ? !!o.rest : restFor(o); const rr = +restCfg().rate;
+  return { ...o, items: (o.items || []).map(i => i.taxPct != null ? i : { ...i, taxPct: rest ? rr : taxRateFor(i) }), taxIncl: o.taxIncl ?? (t.on && t.incl), ...(t.on ? { rest } : {}) }; }
 const r2 = v => Math.round(v * 100) / 100;
 // Tax per rate on the discounted line amounts; inclusive prices have the tax taken out of them.
 export function taxOf(o) {
@@ -72,6 +85,10 @@ export const pcs = o => o.items.reduce((s, i) => s + i.qty, 0);
 export const isDelivered = o => o.status === "delivered";
 export function payState(o) { const t = total(o), r = received(o); if (t <= 0 || r >= t) return "paid"; return r > 0 ? "part" : "due"; }
 export function lastPayMode(o) { const p = paymentsFor(o.id).filter(x => x.amount > 0).at(-1); return p ? p.mode : ""; }
+// Consent a customer gave (Digital Personal Data Protection Act): { greet, offers, at, by, withdrawnAt } on their details record.
+// mayContact: true if they agreed to this purpose, false if they refused or withdrew, null if nothing is recorded yet.
+export const consentOf = key => (ev.get("custs", key) || {}).consent || null;
+export function mayContact(key, purpose) { const c = consentOf(key); if (!c) return null; if (c.withdrawnAt) return false; return c[purpose] === true ? true : c[purpose] === false ? false : null; }
 export const ckey = o => (o.customer || "").trim().toLowerCase() + "|" + (o.flat || "").trim().toUpperCase();
 // Each phone user numbers with their own prefix (P-29, N-30…) so two phones never clash offline.
 // A new prefix starts after the highest number already used, so numbers keep rising.

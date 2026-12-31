@@ -8,10 +8,12 @@ import { checkCustomer } from "./match.js";
 import { extrasHtml, extrasClick, recheckCoupon } from "./extras.js";
 import { openSheet, closeSheet } from "./ui.js";
 
-const SVC = [["takeaway", "Takeaway"], ["dinein", "Dine-in"], ["swiggy", "Swiggy"], ["zomato", "Zomato"]];
+// Takeaway, dine-in, then each delivery app switched on in Business settings.
+const SVC = () => [["takeaway", "Takeaway"], ["dinein", "Dine-in"], ...M.apps().filter(a => !a.off).map(a => [a.id, a.name])];
+const svcName = k => (SVC().find(x => x[0] === k) || [k, M.CHANNELS[k] || k])[1];
 const MODES = ["UPI", "Cash", "Card"];
 const r2 = v => Math.round(v * 100) / 100;
-const fresh = (svc = "takeaway", mode = "UPI") => ({ svc, table: "", customer: "", phone: "", items: [], discountPct: 0, discountAmt: 0, coupon: "", charges: [], note: "", openId: "", mode, cat: "", dirty: false });
+const fresh = (svc = "takeaway", mode = "UPI") => ({ svc: SVC().some(x => x[0] === svc) ? svc : "takeaway", table: "", appFee: "", customer: "", phone: "", items: [], discountPct: 0, discountAmt: 0, coupon: "", charges: [], note: "", openId: "", mode, cat: "", dirty: false });
 const P = () => S.pos || (S.pos = fresh());
 const walkin = svc => svc === "takeaway" || svc === "dinein";
 const openTabs = () => M.orders(false).filter(o => o.channel === "walkin" && o.service === "dinein" && !M.isDelivered(o));
@@ -32,7 +34,7 @@ V.pos = () => {
   const tab = p.openId ? tabs.find(o => o.id === p.openId) : null;
   let h = band("Counter", "", `<div class="stats"><div class="st"><b>${done.length}</b><span>sales today</span></div>${money ? `<div class="st"><b>${rs(done.reduce((s, o) => s + M.total(o), 0))}</b><span>sold today</span></div>` : ""}<div class="st"><b>${tabs.length}</b><span>open table${tabs.length === 1 ? "" : "s"}${tabs.length && money ? " · " + rs(tabs.reduce((s, o) => s + M.total(o), 0)) : ""}</span></div></div>`);
   h += `<div class="pos"><section class="pos-menu">
-    <div class="seg" role="group" aria-label="Order type">${SVC.map(([k, l]) => `<button data-possvc="${k}" aria-pressed="${p.svc === k}">${l}${k === "dinein" && tabs.length ? ` <em>${tabs.length}</em>` : ""}</button>`).join("")}</div>
+    <div class="seg" role="group" aria-label="Order type">${SVC().map(([k, l]) => `<button data-possvc="${k}" aria-pressed="${p.svc === k}">${l}${k === "dinein" && tabs.length ? ` <em>${tabs.length}</em>` : ""}</button>`).join("")}</div>
     ${p.svc === "dinein" ? `<label class="f">Table</label><div class="tables">${tableList(tabs).map(n => { const o = tabs.find(x => x.table === n);
       return `<button class="tbl${o ? " occ" : ""}" data-postable="${esc(n)}" aria-pressed="${p.table === n}">${esc(n)}<small>${o ? (money ? rs(M.total(o)) : "open") : "free"}</small></button>`; }).join("")}</div>` : ""}
     ${p.svc === "takeaway" ? `<div class="two" style="margin-top:10px"><input class="in" id="posName" value="${esc(p.customer)}" placeholder="Name (optional)" autocomplete="off"><input class="in" id="posPhone" value="${esc(p.phone)}" placeholder="Phone (optional)" inputmode="tel" autocomplete="off"></div>` : ""}
@@ -42,21 +44,22 @@ V.pos = () => {
     ${!mm.length ? `<p class="hint">The menu is empty. Add items in Menu & recipes.</p>` : !shown.length ? `<p class="hint">Nothing on the menu matches.</p>` : ""}
   </section>
   <aside class="pos-ticket" id="ticket" aria-label="Ticket">
-    <div class="tk-head"><b>${p.svc === "dinein" ? (p.table ? `Table ${esc(p.table)}` : "Dine-in · pick a table") : esc(SVC.find(x => x[0] === p.svc)[1])}</b>${tab ? `<span class="tag t-part">open since ${esc(since(tab))} · ${noLabel(tab)}</span>` : ""}${p.items.length ? `<button class="linkbtn" data-posclear>Clear</button>` : ""}</div>
+    <div class="tk-head"><b>${p.svc === "dinein" ? (p.table ? `Table ${esc(p.table)}` : "Dine-in · pick a table") : esc(svcName(p.svc))}</b>${tab ? `<span class="tag t-part">open since ${esc(since(tab))} · ${noLabel(tab)}</span>` : ""}${p.items.length ? `<button class="linkbtn" data-posclear>Clear</button>` : ""}</div>
     ${p.items.length ? `<div class="cart">${p.items.map((i, ix) => `<div class="cl"><div class="cn">${esc(i.item)}<small>${rs(i.rate)} × ${i.qty} = ${rs(i.qty * i.rate)}</small></div><div class="stepper"><button data-posstep="${ix}:-1" aria-label="One less">−</button><span>${i.qty}</span><button data-posstep="${ix}:1" aria-label="One more">+</button></div></div>`).join("")}</div>`
       : `<p class="hint">Tap items to add them.${p.svc === "dinein" && tabs.length ? " Tap a busy table to see or add to its bill." : ""}</p>`}
     <input class="in" id="posNote" value="${esc(p.note)}" placeholder="Note (less sugar, birthday candle…)" style="margin-top:10px">
+    ${!walkin(p.svc) ? `<input class="in" id="posAppFee" inputmode="decimal" value="${esc(p.appFee || "")}" placeholder="Extra ${esc(svcName(p.svc))} fee on this order ₹ (distance, ads · optional)" style="margin-top:8px">` : ""}
     <div style="margin-top:10px">${extrasHtml(p)}</div>
     ${M.taxLines(asOrder(p)).map(([n, v]) => `<div class="taxline"><span>${asOrder(p).taxIncl ? "incl. " : ""}${esc(n)}</span><span>${rs2(v)}</span></div>`).join("")}
     <div class="totline"><small>${pcs(p)} pcs${M.disc(asOrder(p)) ? ` · saves ${rs(M.disc(asOrder(p)))}` : ""}${M.charges(asOrder(p)) ? ` · charges ${rs(M.charges(asOrder(p)))}` : ""}</small><b>${rs(total(p))}</b></div>
     ${p.svc === "takeaway" ? `<div class="seg seg3" style="margin-top:8px" role="group" aria-label="Paid by">${[...MODES, "Split"].map(m => `<button data-posmode="${m}" aria-pressed="${p.mode === m}">${m}</button>`).join("")}</div>
       <button class="btn btn-primary" data-act="posCharge" ${p.items.length ? "" : "disabled"}>Charge ${rs(total(p))} · ${esc(p.mode)}</button>` : ""}
     ${p.svc === "dinein" ? `<div class="btnrow"><button class="btn btn-ghost" data-act="posSaveTab" ${p.items.length && p.table && p.dirty ? "" : "disabled"}>${tab ? "Update table" : "Open table"}</button><button class="btn btn-primary" data-act="posSettle" ${p.items.length && p.table ? "" : "disabled"}>Settle ${rs(total(p))}</button></div>${tab && p.items.length > 0 && pcs(p) > 1 ? `<button class="btn btn-ghost" data-act="posSplitBill">Split the bill by items</button>` : ""}` : ""}
-    ${!walkin(p.svc) ? `<button class="btn btn-primary" data-act="posAggregator" ${p.items.length ? "" : "disabled"}>Save ${esc(M.CHANNELS[p.svc])} order · ${rs(total(p))}</button><p class="hint">${esc(M.CHANNELS[p.svc])} settles later; it shows under Payments until then.</p>` : ""}
+    ${!walkin(p.svc) ? `<button class="btn btn-primary" data-act="posAggregator" ${p.items.length ? "" : "disabled"}>Save ${esc(svcName(p.svc))} order · ${rs(total(p))}</button><p class="hint">${esc(svcName(p.svc))} settles later; it shows under Payments until then. Its commission and fees (Business settings → Delivery apps) show in Sales & profit.</p>` : ""}
   </aside></div>
   ${p.items.length && !S.wide ? `<button class="posbar" data-posticket><span>${pcs(p)} pcs · <b>${rs(total(p))}</b></span><span>View ticket ${ICON.chev}</span></button><div style="height:64px"></div>` : ""}`;
   const recent = M.orders(false).filter(o => o.date === t && !M.PREORDER.includes(o.channel)).sort((a, b) => a._at < b._at ? 1 : -1).slice(0, 12);
-  if (recent.length) h += `<div class="sect">Today at the counter</div><ul class="list" style="padding-top:0">${recent.map(o => `<li class="row"><button class="who" data-open="${esc(o.id)}"><div class="nm">${esc(M.chanLabel(o))} ${noLabel(o)}${o.customer && !/^(Table \d+|Walk-in|Swiggy|Zomato)$/.test(o.customer) ? " · " + esc(o.customer) : ""}</div><div class="subl">${o.items.map(i => esc(i.item) + " ×" + i.qty).join(", ")} · ${M.isDelivered(o) ? payTag(o) : `<span class="tag t-part">Open</span>`}</div></button>${money ? `<div class="amt">${rs(M.total(o))}</div>` : ""}</li>`).join("")}</ul>`;
+  if (recent.length) h += `<div class="sect">Today at the counter</div><ul class="list" style="padding-top:0">${recent.map(o => `<li class="row"><button class="who" data-open="${esc(o.id)}"><div class="nm">${esc(M.chanLabel(o))} ${noLabel(o)}${o.customer && !(/^(Table \d+|Walk-in)$/.test(o.customer) || M.apps().some(a => a.name === o.customer)) ? " · " + esc(o.customer) : ""}</div><div class="subl">${o.items.map(i => esc(i.item) + " ×" + i.qty).join(", ")} · ${M.isDelivered(o) ? payTag(o) : `<span class="tag t-part">Open</span>`}</div></button>${money ? `<div class="amt">${rs(M.total(o))}</div>` : ""}</li>`).join("")}</ul>`;
   return h;
 };
 
@@ -65,7 +68,7 @@ async function savePos(status) {
   const p = P(); const me = R.me(); const now = new Date().toISOString();
   const ex = p.openId ? M.orders().find(o => o.id === p.openId) : null; const w = walkin(p.svc);
   const o = { ...(ex || { id: uid("o"), no: M.nextNo(R.numPrefix()), date: today(), createdAt: now, tag: M.config().activeTag || "", flat: "" }),
-    customer: p.customer.trim() || (p.svc === "dinein" ? `Table ${p.table}` : w ? "Walk-in" : M.CHANNELS[p.svc]), phone: p.phone.trim(),
+    customer: p.customer.trim() || (p.svc === "dinein" ? `Table ${p.table}` : w ? "Walk-in" : svcName(p.svc)), phone: p.phone.trim(), ...(!w && +p.appFee > 0 ? { appFee: Math.round(+p.appFee * 100) / 100 } : {}),
     channel: w ? "walkin" : p.svc, service: w ? p.svc : "", table: p.svc === "dinein" ? p.table : "",
     items: p.items.map(i => ({ ...i })), discountPct: p.discountPct, discountAmt: p.discountAmt, coupon: p.coupon, charges: (p.charges || []).map(c => ({ ...c })), notes: p.note.trim(), status, deliveredAt: status === "delivered" ? now : "" };
   await saveOrder(o); return M.orders().find(x => x.id === o.id);   // as stored, with tax stamped
@@ -172,6 +175,7 @@ H.input.push(T => {
   if (T.id === "posName") { p.customer = T.value; return true; }
   if (T.id === "posPhone") { p.phone = T.value; return true; }
   if (T.id === "posNote") { p.note = T.value; p.dirty = true; return true; }
+  if (T.id === "posAppFee") { p.appFee = T.value.replace(/[^\d.]/g, ""); return true; }
   return false;
 });
 // Enter in the menu search adds the first match, so a keyboard-only counter works.
