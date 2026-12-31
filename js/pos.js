@@ -34,7 +34,7 @@ V.pos = () => {
   const tab = p.openId ? tabs.find(o => o.id === p.openId) : null;
   let h = band("Counter", "", `<div class="stats"><div class="st"><b>${done.length}</b><span>sales today</span></div>${money ? `<div class="st"><b>${rs(done.reduce((s, o) => s + M.total(o), 0))}</b><span>sold today</span></div>` : ""}<div class="st"><b>${tabs.length}</b><span>open table${tabs.length === 1 ? "" : "s"}${tabs.length && money ? " · " + rs(tabs.reduce((s, o) => s + M.total(o), 0)) : ""}</span></div></div>`);
   h += `<div class="pos"><section class="pos-menu">
-    <div class="seg" role="group" aria-label="Order type">${SVC().map(([k, l]) => `<button data-possvc="${k}" aria-pressed="${p.svc === k}">${l}${k === "dinein" && tabs.length ? ` <em>${tabs.length}</em>` : ""}</button>`).join("")}</div>
+    <div class="seg" role="group" aria-label="Order type">${SVC().map(([k, l]) => `<button data-possvc="${esc(k)}" aria-pressed="${p.svc === k}">${esc(l)}${k === "dinein" && tabs.length ? ` <em>${tabs.length}</em>` : ""}</button>`).join("")}</div>
     ${p.svc === "dinein" ? `<label class="f">Table</label><div class="tables">${tableList(tabs).map(n => { const o = tabs.find(x => x.table === n);
       return `<button class="tbl${o ? " occ" : ""}" data-postable="${esc(n)}" aria-pressed="${p.table === n}">${esc(n)}<small>${o ? (money ? rs(M.total(o)) : "open") : "free"}</small></button>`; }).join("")}</div>` : ""}
     ${p.svc === "takeaway" ? `<div class="two" style="margin-top:10px"><input class="in" id="posName" value="${esc(p.customer)}" placeholder="Name (optional)" autocomplete="off"><input class="in" id="posPhone" value="${esc(p.phone)}" placeholder="Phone (optional)" inputmode="tel" autocomplete="off"></div>` : ""}
